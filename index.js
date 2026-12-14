@@ -1,6 +1,26 @@
-require('dotenv').config();
-const { Client, GatewayIntentBits, REST, Routes } = require('discord.js');
-const { joinVoiceChannel, getVoiceConnection } = require('@discordjs/voice');
+
+import "dotenv/config";
+
+import {
+  Client,
+  Events,
+  GatewayIntentBits,
+  PermissionFlagsBits
+} from "discord.js";
+
+import {
+  joinVoiceChannel,
+  getVoiceConnection,
+  entersState,
+  VoiceConnectionStatus
+} from "@discordjs/voice";
+
+const TOKEN = process.env.DISCORD_TOKEN;
+
+if (!TOKEN) {
+  console.error("ERROR: DISCORD_TOKEN is missing.");
+  process.exit(1);
+}
 
 const client = new Client({
   intents: [
@@ -9,41 +29,156 @@ const client = new Client({
   ]
 });
 
-client.once('ready', () => {
-  console.log(`Ready! Logged in as ${client.user.tag}`);
+client.once(Events.ClientReady, (readyClient) => {
+  console.log("--------------------------------");
+  console.log("FORTNITE AI COACH ONLINE");
+  console.log("--------------------------------");
+  console.log(`Logged in as: ${readyClient.user.tag}`);
+  console.log(`Servers: ${readyClient.guilds.cache.size}`);
+  console.log("Voice support: READY");
+  console.log("--------------------------------");
 });
 
-client.on('interactionCreate', async interaction => {
+client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
-  const { commandName } = interaction;
-
-  if (commandName === 'ping') {
-    await interaction.reply('Pong!');
-  } else if (commandName === 'help') {
-    await interaction.reply('Available commands: /ping, /help, /join, /leave');
-  } else if (commandName === 'join') {
-    const member = interaction.member;
-    if (member && member.voice.channel) {
-      const channel = member.voice.channel;
-      joinVoiceChannel({
-        channelId: channel.id,
-        guildId: channel.guild.id,
-        adapterCreator: channel.guild.voiceAdapterCreator,
+  try {
+    if (interaction.commandName === "ping") {
+      await interaction.reply({
+        content: `Pong! Latency: ${client.ws.ping}ms`,
+        ephemeral: true
       });
-      await interaction.reply(`Joined voice channel: ${channel.name}`);
-    } else {
-      await interaction.reply('You need to join a voice channel first!');
+      return;
     }
-  } else if (commandName === 'leave') {
-    const connection = getVoiceConnection(interaction.guildId);
-    if (connection) {
+
+    if (interaction.commandName === "help") {
+      await interaction.reply({
+        content:
+          "**FORTNITE AI COACH**\n\n" +
+          "`/ping` - Check bot connection\n" +
+          "`/help` - Show commands\n" +
+          "`/join` - Join your voice channel\n" +
+          "`/leave` - Leave your voice channel\n\n" +
+          "AI coaching and voice features are being developed.",
+        ephemeral: true
+      });
+      return;
+    }
+
+    if (interaction.commandName === "join") {
+      if (!interaction.guild || !interaction.guildId) {
+        await interaction.reply({
+          content: "Use this command inside your server.",
+          ephemeral: true
+        });
+        return;
+      }
+
+      const member = await interaction.guild.members.fetch(
+        interaction.user.id
+      );
+
+      const channel = member.voice.channel;
+
+      if (!channel) {
+        await interaction.reply({
+          content: "Join a voice channel first, then use /join.",
+          ephemeral: true
+        });
+        return;
+      }
+
+      const permissions = channel.permissionsFor(client.user);
+
+      if (
+        !permissions?.has(PermissionFlagsBits.Connect) ||
+        !permissions?.has(PermissionFlagsBits.Speak)
+      ) {
+        await interaction.reply({
+          content: "I need Connect and Speak permissions in that channel.",
+          ephemeral: true
+        });
+        return;
+      }
+
+      await interaction.deferReply({ ephemeral: true });
+
+      const connection = joinVoiceChannel({
+        channelId: channel.id,
+        guildId: interaction.guildId,
+        adapterCreator: interaction.guild.voiceAdapterCreator,
+        selfDeaf: true,
+        selfMute: false
+      });
+
+      try {
+        await entersState(
+          connection,
+          VoiceConnectionStatus.Ready,
+          20000
+        );
+
+        await interaction.editReply(
+          `I'm connected to **${channel.name}**!`
+        );
+      } catch (error) {
+        connection.destroy();
+        throw error;
+      }
+
+      return;
+    }
+
+    if (interaction.commandName === "leave") {
+      if (!interaction.guildId) {
+        await interaction.reply({
+          content: "Use this command inside your server.",
+          ephemeral: true
+        });
+        return;
+      }
+
+      const connection = getVoiceConnection(interaction.guildId);
+
+      if (!connection) {
+        await interaction.reply({
+          content: "I'm not currently in a voice channel.",
+          ephemeral: true
+        });
+        return;
+      }
+
       connection.destroy();
-      await interaction.reply('Left the voice channel.');
+
+      await interaction.reply({
+        content: "I've left the voice channel.",
+        ephemeral: true
+      });
+      return;
+    }
+
+  } catch (error) {
+    console.error("Command error:", error);
+
+    const reply = {
+      content: "Something went wrong. Check the hosting logs.",
+      ephemeral: true
+    };
+
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp(reply).catch(() => {});
     } else {
-      await interaction.reply('I am not in a voice channel.');
+      await interaction.reply(reply).catch(() => {});
     }
   }
 });
 
-client.login(process.env.DISCORD_TOKEN);
+client.on(Events.Error, (error) => {
+  console.error("Discord client error:", error);
+});
+
+client.login(TOKEN).catch((error) => {
+  console.error("Discord login failed:", error);
+  process.exit(1);
+});
+);
