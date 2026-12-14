@@ -1,4 +1,6 @@
 
+
+
 import "dotenv/config";
 
 import {
@@ -181,4 +183,3 @@ client.login(TOKEN).catch((error) => {
   console.error("Discord login failed:", error);
   process.exit(1);
 });
-);
