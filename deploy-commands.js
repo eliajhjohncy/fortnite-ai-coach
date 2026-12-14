@@ -1,26 +1,52 @@
-const { REST, Routes, SlashCommandBuilder } = require('discord.js');
-require('dotenv').config();
+
+import "dotenv/config";
+
+import {
+  REST,
+  Routes,
+  SlashCommandBuilder
+} from "discord.js";
+
+const TOKEN = process.env.DISCORD_TOKEN;
+const CLIENT_ID = process.env.DISCORD_CLIENT_ID;
+const GUILD_ID = process.env.DISCORD_GUILD_ID;
+
+if (!TOKEN || !CLIENT_ID || !GUILD_ID) {
+  console.error("Missing environment variables.");
+  process.exit(1);
+}
 
 const commands = [
-  new SlashCommandBuilder().setName('ping').setDescription('Replies with Pong!'),
-  new SlashCommandBuilder().setName('help').setDescription('Shows available commands'),
-  new SlashCommandBuilder().setName('join').setDescription('Joins your voice channel'),
-  new SlashCommandBuilder().setName('leave').setDescription('Leaves the voice channel'),
-];
+  new SlashCommandBuilder()
+    .setName("ping")
+    .setDescription("Check bot connection"),
 
-const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+  new SlashCommandBuilder()
+    .setName("help")
+    .setDescription("Show bot commands"),
 
-(async () => {
-  try {
-    console.log('Started refreshing application (/) commands.');
+  new SlashCommandBuilder()
+    .setName("join")
+    .setDescription("Join your current voice channel"),
 
-    await rest.put(
-      Routes.applicationGuildCommands(process.env.DISCORD_CLIENT_ID, process.env.DISCORD_GUILD_ID),
-      { body: commands },
-    );
+  new SlashCommandBuilder()
+    .setName("leave")
+    .setDescription("Leave the voice channel")
+].map(command => command.toJSON());
 
-    console.log('Successfully reloaded application (/) commands.');
-  } catch (error) {
-    console.error(error);
-  }
-})();
+const rest = new REST({ version: "10" }).setToken(TOKEN);
+
+try {
+  console.log("Registering Fortnite AI Coach commands...");
+
+  await rest.put(
+    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
+    { body: commands }
+  );
+
+  console.log("Commands registered successfully!");
+} catch (error) {
+  console.error("Command registration failed:", error);
+  process.exitCode = 1;
+}
+;
